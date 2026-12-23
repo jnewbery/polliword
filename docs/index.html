@@ -25,7 +25,7 @@ svg#pond{display:block;width:100%;touch-action:none;user-select:none;-webkit-use
 .trace{stroke:var(--hot);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
 .pad{fill:var(--pad)}.cell text{fill:var(--padtext);font-weight:700;font-size:27px;text-anchor:middle;dominant-baseline:central}
 .cell.on .pad{fill:var(--hot)}.cell.on text{fill:var(--water)}
-.frog{animation:pop .4s cubic-bezier(.3,1.6,.6,1)}
+.frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1)}
 .done .frog{animation:hop .7s ease-in-out infinite alternate}
 @keyframes pop{from{transform:scale(.2)}}
 @keyframes hop{to{transform:translateY(-9px)}}
@@ -131,7 +131,8 @@ function load(newId){id=newId;G=generate(id);
   path=[];tap=dragging=false;rot=0;frogs={};popped=new Set();
   const all=S.found;S.found=[];recalc();for(const w of all){S.found.push(w);recalc()}
   if(location.hash.slice(1)!==id)try{history.replaceState(null,'','#'+id)}catch{} // not allowed in embedded previews
-  note(S.revealed||over()?'':'Find '+G.sol.size+' words');draw()}
+  note(S.revealed||over()?'':'Find '+G.sol.size+' words');
+  $('frogs').innerHTML='';draw();for(const f of document.querySelectorAll('.frog'))f.classList.remove('new')}
 let popped=new Set();
 function recalc(){aliveC=new Set();aliveE=new Set();
   for(const[w,ps]of G.sol)if(!S.found.includes(w))for(const p of ps)p.forEach((i,k)=>{aliveC.add(i);if(k)aliveE.add(ek(p[k-1],i))});
@@ -141,16 +142,20 @@ function recalc(){aliveC=new Set();aliveE=new Set();
 // ---------- drawing ----------
 const xy=i=>{let r=i/N|0,c=i%N;for(let k=0;k<rot;k++)[r,c]=[c,N-1-r];return[50+100*c,50+100*r]};
 const FC=['#e8b93c','#e2725b','#6fa8dc','#8bc34a'];
-const frogSVG=c=>`<g class="frog"><path d="M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z" fill="${c}" opacity=".75"/><g stroke="${c}" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-17 14L-20 23L-25 23"/><path d="M1 14L4 23L-1 23"/></g><ellipse cx="-9" cy="1" rx="21" ry="18" fill="${c}"/><circle cx="-18" cy="-4" r="5.5" fill="#fff"/><circle cx="-2" cy="-4" r="5.5" fill="#fff"/><circle cx="-18.5" cy="-3.5" r="3" fill="#14342f"/><circle cx="-2.5" cy="-3.5" r="3" fill="#14342f"/><path d="M-15 6Q-10 11 -5 6" stroke="#14342f" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>`;
-let drawnFrogs='';
+const frogSVG=c=>`<g class="frog new"><path d="M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z" fill="${c}" opacity=".75"/><g stroke="${c}" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-17 14L-20 23L-25 23"/><path d="M1 14L4 23L-1 23"/></g><ellipse cx="-9" cy="1" rx="21" ry="18" fill="${c}"/><circle cx="-18" cy="-4" r="5.5" fill="#fff"/><circle cx="-2" cy="-4" r="5.5" fill="#fff"/><circle cx="-18.5" cy="-3.5" r="3" fill="#14342f"/><circle cx="-2.5" cy="-3.5" r="3" fill="#14342f"/><path d="M-15 6Q-10 11 -5 6" stroke="#14342f" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>`;
+// Existing frogs are moved, not redrawn, so only new ones animate.
+function drawFrogs(){const box=$('frogs');
+  for(let i=0;i<N*N;i++){let g=box.querySelector(`[data-i="${i}"]`);
+    if(frogs[i]===undefined||popped.has(i)){g?.remove();continue}
+    if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}">${frogSVG(FC[frogs[i]])}</g>`);g=box.lastElementChild}
+    g.setAttribute('transform',`translate(${xy(i).join(' ')})`)}}
 function drawPond(){let h='';
   for(const e of G.E)if(aliveE.has(e)){const[a,b]=xy(e/100|0),[c,d]=xy(e%100);h+=`<line class="stem" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
   if(path.length>1)h+=`<polyline class="trace" points="${path.map(i=>xy(i).join()).join(' ')}"/>`;
   for(let i=0;i<N*N;i++){const[x,y]=xy(i);
     if(aliveC.has(i)){const on=path.includes(i);h+=`<g class="cell${on?' on':''}" transform="translate(${x} ${y})"><path class="pad" transform="rotate(-67.5)" d="M21 0L28.85 -3A29 29 0 1 0 28.85 3Z"/><text y="1">${G.L[i].toUpperCase()}</text></g>`}}
   $('pond').querySelector('#live').innerHTML=h;
-  const key=rot+JSON.stringify(frogs)+[...popped]+aliveC.size; // redraw frogs only on change, so they don't re-animate
-  if(key!==drawnFrogs){drawnFrogs=key;$('pond').querySelector('#frogs').innerHTML=Object.keys(frogs).filter(i=>!popped.has(+i)).map(i=>{const[x,y]=xy(+i);return`<g transform="translate(${x} ${y})">${frogSVG(FC[frogs[i]])}</g>`}).join('')}
+  drawFrogs();
   $('pond').classList.toggle('done',S.found.length===G.sol.size)}
 function draw(){drawPond();const tot=G.sol.size;
   $('which').textContent=isDaily()?new Date(id+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}):'Puzzle '+id.slice(1);

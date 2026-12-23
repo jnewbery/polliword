@@ -129,6 +129,33 @@ def test_play_on_after_reveal(page):
     assert page.evaluate("[S.starAt, S.time, store.get('done', []).length]") == [0, time, 0]
 
 
+def test_only_new_polliwogs_animate(page):
+    """Finding a word animates the polliwogs it creates; the rest stay still, as they do on rotate and reload."""
+    page.evaluate("""() => {
+        window.shown = () => [...document.querySelectorAll('#frogs > g')].map(g => +g.dataset.i).sort();
+        window.moving = () => document.getAnimations().filter(a => a.effect.target.matches('.frog'))
+            .map(a => +a.effect.target.parentNode.dataset.i).sort();
+    }""")
+    batches = 0
+    for w in page.evaluate("[...G.sol.keys()]")[:-1]:
+        before, after, moving = page.evaluate("""w => {
+            document.getAnimations().forEach(a => a.finish());
+            const before = shown();
+            path = pathFor(w);
+            submit();
+            return [before, shown(), moving()];
+        }""", w)
+        assert set(moving) == set(after) - set(before), w
+        batches += bool(before and moving)
+    assert batches > 1
+    assert page.evaluate("""() => {
+        document.getAnimations().forEach(a => a.finish());
+        document.getElementById('rot').click();
+        return moving();
+    }""") == []
+    assert page.evaluate("() => { load(id); return [shown().length > 0, moving()]; }") == [True, []]
+
+
 def test_fits_phone_width(page):
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
