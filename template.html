@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<!-- Polliword: a self-contained word-tracing puzzle. Open in any browser; no network needed.
+     Word data derived from SCOWL (wordlist-english), an-array-of-english-words and wordfreq (CC BY-SA 4.0). -->
+<html lang="en-GB"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Polliword</title>
+<style>
+:root{--water:#dcebe6;--ink:#14342f;--soft:#4d6d66;--stem:#8fb5a4;--pad:#2f7d57;--padtext:#fff;--panel:#eef6f2;--hot:#d9480f;--star:#a86400;--line:#b9d3c8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--water:#0d2422;--ink:#e2f1ea;--soft:#93b5aa;--stem:#3f6b5d;--pad:#2f7d57;--panel:#14312d;--hot:#ff9a4d;--star:#f5c04a;--line:#2a4f47;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--water);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:12px 40px;grid-template-columns:minmax(0,500px) minmax(0,1fr)}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+h1{font-size:26px;margin:0;letter-spacing:-.02em}
+#which{color:var(--soft)}
+.sp{flex:1}
+button{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 13px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#word{height:44px;font-size:30px;font-weight:700;text-align:center;letter-spacing:.06em;white-space:nowrap}
+#word.note{font-size:18px;font-weight:600;letter-spacing:0;color:var(--soft);line-height:44px}
+#word.good{color:var(--ink)}
+svg#pond{display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.stem{stroke:var(--stem);stroke-width:7;stroke-linecap:round;transition:opacity .4s}
+.trace{stroke:var(--hot);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
+.pad{fill:var(--pad)}.cell text{fill:var(--padtext);font-weight:700;font-size:27px;text-anchor:middle;dominant-baseline:central}
+.cell.on .pad{fill:var(--hot)}.cell.on text{fill:var(--water)}
+.frog{animation:pop .4s cubic-bezier(.3,1.6,.6,1)}
+.done .frog{animation:hop .7s ease-in-out infinite alternate}
+@keyframes pop{from{transform:scale(.2)}}
+@keyframes hop{to{transform:translateY(-9px)}}
+.shake{animation:sh .25s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#count{font-size:20px;font-weight:700;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+progress{width:100%;height:8px;appearance:none;border:0;border-radius:4px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--pad)}progress::-moz-progress-bar{background:var(--pad)}
+h2{font-size:15px;margin:16px 0 4px;font-weight:600;color:var(--soft)}
+.words{display:flex;flex-wrap:wrap;gap:3px 14px;font-weight:600}
+.star{color:var(--star)}.miss{color:var(--hot)}
+details{margin-top:22px;color:var(--soft)}details p{margin:8px 0}
+#end:empty{display:none}#end{background:var(--panel);border-radius:12px;padding:14px;margin-top:14px}#end p{margin:0 0 10px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}header .sp{display:none}#which{flex:1 0 60%}}
+</style></head><body><main>
+<header><h1>Polliword</h1><span id="which"></span><span class="sp"></span>
+<button id="daily">Today</button><button id="rand">New puzzle</button></header>
+<section><div id="word" aria-live="polite"></div><svg id="pond" viewBox="0 0 400 400" role="img" aria-label="Letter grid"></svg>
+<div class="bar"><button id="rot">Rotate</button><button id="give">Reveal words</button></div></section>
+<aside><div id="count"><span id="n"></span><span id="t"></span></div><progress id="p"></progress>
+<div id="end"></div><div id="list"></div>
+<details><summary>How to play</summary>
+<p>Trace words of four or more letters along the stems. Each letter can be used once per word. Drag, tap letter by letter (tap the last one again to submit), or type and press Enter.</p>
+<p>When every word that uses a letter has been found, it turns into a polliwog. The longest word earns the star.</p>
+<p>Valid but obscure words count as bonuses. After you finish, tap groups of two or more matching polliwogs to pop them.</p></details></aside>
+</main>
+<script id="common" type="text/plain">@@COMMON@@</script>
+<script id="extra" type="text/plain">@@EXTRA@@</script>
+<script>
+"use strict";
+// ---------- words ----------
+const COMMON=document.getElementById('common').textContent.trim().split(' ');
+const EXTRA=new Set(document.getElementById('extra').textContent.trim().split(' '));
+const TRIE={n:0,k:{}};
+for(const w of COMMON){let t=TRIE;t.n++;for(const c of w){t=t.k[c]??={n:0,k:{}};t.n++}t.w=w}
+
+// ---------- tuning ----------
+const N=4, MIN_WORDS=14, MAX_WORDS=30, MAX_EDGES=25, STAR_MIN=8, STAR_MAX=11;
+
+// ---------- grid helpers ----------
+const NB=[...Array(N*N)].map((_,i)=>{const o=[],r=i/N|0,c=i%N;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)
+  if((a||b)&&r+a>=0&&r+a<N&&c+b>=0&&c+b<N)o.push((r+a)*N+c+b);return o});
+const ek=(a,b)=>a<b?a*100+b:b*100+a;
+function rngFrom(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);
+  return()=>{h=h+0x6D2B79F5|0;let t=Math.imul(h^h>>>15,1|h);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const shuffle=(a,r)=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=r()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// Every listed word in a grid, with every path that spells it.
+function solve(L,E){const out=new Map(),path=[];
+  const go=(i,t)=>{t=t.k[L[i]];if(!t)return;path.push(i);
+    if(t.w){if(!out.has(t.w))out.set(t.w,[]);out.get(t.w).push([...path])}
+    for(const j of NB[i])if(E.has(ek(i,j))&&!path.includes(j))go(j,t);
+    path.pop()};
+  for(let i=0;i<N*N;i++)go(i,TRIE);return out}
+
+// ---------- generator ----------
+// Lay a long word, then weave shorter words through it until the grid is full.
+function layStar(word,r){let budget=400;const p=[];
+  const go=i=>{if(--budget<0)return false;p.push(i);if(p.length===word.length)return true;
+    for(const j of shuffle(NB[i],r))if(!p.includes(j)&&go(j))return true;p.pop();return false};
+  return go(r()*N*N|0)?p:null}
+function weave(L,E,r,needNew){let budget=300;const p=[];
+  const go=(i,t,fresh,old,ne)=>{if(--budget<0)return null;p.push(i);
+    if(t.w&&p.length<8&&old>1&&(needNew?fresh>0:ne>0)&&ne<=4)return t.w;
+    if(p.length<7){const opts=[];
+      for(const j of NB[i]){if(p.includes(j))continue;const e=E.has(ek(i,j))?0:1;
+        if(L[j]){const u=t.k[L[j]];if(u)opts.push([j,u,L[j],0,e,r()*(e?1:1.5)])}
+        else for(const c in t.k)opts.push([j,t.k[c],c,1,e,r()**(60/t.k[c].n)])}
+      opts.sort((a,b)=>b[5]-a[5]);
+      for(const[j,u,c,f,e]of opts){if(f)L[j]=c;const w=go(j,u,fresh+f,old+1-f,ne+e);if(w)return w;if(f)L[j]=null}}
+    p.pop();return null};
+  const s=r()*N*N|0;
+  if(L[s])return TRIE.k[L[s]]&&go(s,TRIE.k[L[s]],0,1,0)?p:null;
+  const c=shuffle(Object.keys(TRIE.k),r).sort((a,b)=>TRIE.k[b].n*r()-TRIE.k[a].n*r())[0];
+  L[s]=c;if(go(s,TRIE.k[c],1,0,0))return p;L[s]=null;return null}
+function generate(seed){const r=rngFrom(seed),longs=COMMON.filter(w=>w.length>=STAR_MIN&&w.length<=STAR_MAX);let fallback=null;
+  for(let a=0;a<3000;a++){
+    const star=longs[r()*longs.length|0],sp=layStar(star,r);if(!sp)continue;
+    const L=Array(N*N).fill(null),E=new Set();sp.forEach((i,k)=>{L[i]=star[k];if(k)E.add(ek(sp[k-1],i))});
+    for(let k=0;k<80&&E.size<MAX_EDGES;k++){const full=L.every(Boolean);if(full&&E.size>=20)break;
+      const p=weave(L,E,r,!full);if(p)for(let q=1;q<p.length;q++)E.add(ek(p[q-1],p[q]))}
+    if(!L.every(Boolean)||E.size>MAX_EDGES)continue;
+    const sol=solve(L,E),use=Array(N*N).fill(0);
+    for(const ps of sol.values())for(const i of new Set(ps.flat()))use[i]++;
+    const g={L,E,sol};fallback??=g;
+    if(sol.size>=MIN_WORDS&&sol.size<=MAX_WORDS&&use.every(u=>u>1))return g}
+  return fallback}
+
+// ---------- state ----------
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('polliword:'+k)??localStorage.getItem('pondword:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('polliword:'+k,JSON.stringify(v))}catch{}}};
+const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')};
+let id,G,S,maxLen,path=[],tap=false,dragging=false,moved=false,rot=0,noteTimer,aliveC,aliveE,frogs={};
+const isDaily=()=>/^\d{4}-/.test(id);
+const over=()=>S.revealed||S.found.length===G.sol.size;
+function save(){store.set('p:'+id,S)}
+function load(newId){id=newId;G=generate(id);
+  S=store.get('p:'+id,null)||{found:[],bonus:[],time:0,starAt:0,revealed:false};
+  S.found=S.found.filter(w=>G.sol.has(w));maxLen=Math.max(...[...G.sol.keys()].map(w=>w.length));
+  path=[];tap=dragging=false;rot=0;frogs={};popped=new Set();
+  const all=S.found;S.found=[];recalc();for(const w of all){S.found.push(w);recalc()}
+  if(location.hash.slice(1)!==id)try{history.replaceState(null,'','#'+id)}catch{} // not allowed in embedded previews
+  note(over()?'':'Find '+G.sol.size+' words');draw()}
+let popped=new Set();
+function recalc(){aliveC=new Set();aliveE=new Set();
+  for(const[w,ps]of G.sol)if(!S.found.includes(w))for(const p of ps)p.forEach((i,k)=>{aliveC.add(i);if(k)aliveE.add(ek(p[k-1],i))});
+  // Letters retired by the same word share a frog colour, so solve order shapes the popping game.
+  for(let i=0;i<N*N;i++)if(!aliveC.has(i)&&frogs[i]===undefined)frogs[i]=S.found.length%4}
+
+// ---------- drawing ----------
+const xy=i=>{let r=i/N|0,c=i%N;for(let k=0;k<rot;k++)[r,c]=[c,N-1-r];return[50+100*c,50+100*r]};
+const FC=['#e8b93c','#e2725b','#6fa8dc','#8bc34a'];
+const frogSVG=c=>`<g class="frog"><path d="M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z" fill="${c}" opacity=".75"/><g stroke="${c}" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-17 14L-20 23L-25 23"/><path d="M1 14L4 23L-1 23"/></g><ellipse cx="-9" cy="1" rx="21" ry="18" fill="${c}"/><circle cx="-18" cy="-4" r="5.5" fill="#fff"/><circle cx="-2" cy="-4" r="5.5" fill="#fff"/><circle cx="-18.5" cy="-3.5" r="3" fill="#14342f"/><circle cx="-2.5" cy="-3.5" r="3" fill="#14342f"/><path d="M-15 6Q-10 11 -5 6" stroke="#14342f" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>`;
+let drawnFrogs='';
+function drawPond(){let h='';
+  for(const e of G.E)if(aliveE.has(e)){const[a,b]=xy(e/100|0),[c,d]=xy(e%100);h+=`<line class="stem" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
+  if(path.length>1)h+=`<polyline class="trace" points="${path.map(i=>xy(i).join()).join(' ')}"/>`;
+  for(let i=0;i<N*N;i++){const[x,y]=xy(i);
+    if(aliveC.has(i)){const on=path.includes(i);h+=`<g class="cell${on?' on':''}" transform="translate(${x} ${y})"><path class="pad" transform="rotate(-67.5)" d="M21 0L28.85 -3A29 29 0 1 0 28.85 3Z"/><text y="1">${G.L[i].toUpperCase()}</text></g>`}}
+  $('pond').querySelector('#live').innerHTML=h;
+  const key=rot+JSON.stringify(frogs)+[...popped]+aliveC.size; // redraw frogs only on change, so they don't re-animate
+  if(key!==drawnFrogs){drawnFrogs=key;$('pond').querySelector('#frogs').innerHTML=Object.keys(frogs).filter(i=>!popped.has(+i)).map(i=>{const[x,y]=xy(+i);return`<g transform="translate(${x} ${y})">${frogSVG(FC[frogs[i]])}</g>`}).join('')}
+  $('pond').classList.toggle('done',S.found.length===G.sol.size)}
+function draw(){drawPond();const tot=G.sol.size;
+  $('which').textContent=isDaily()?new Date(id+'T12:00').toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}):'Puzzle '+id.slice(1);
+  $('n').textContent=`${S.found.length} of ${tot} words`;$('p').max=tot;$('p').value=S.found.length;clock();
+  let h='';for(let n=maxLen;n>3;n--){const ws=[...G.sol.keys()].filter(w=>w.length===n).sort();if(!ws.length)continue;
+    const f=ws.filter(w=>S.found.includes(w)),left=ws.length-f.length;
+    h+=`<h2>${n===maxLen?'<span class="star">★</span> ':''}${n} letters${left&&!S.revealed?`, ${left} left`:''}</h2><div class="words">${(S.revealed?ws:f).map(w=>`<span class="${f.includes(w)?n===maxLen?'star':'':'miss'}">${w}</span>`).join('')}</div>`}
+  if(S.bonus.length)h+=`<h2>Bonus words</h2><div class="words">${S.bonus.map(w=>`<span>${w}</span>`).join('')}</div>`;
+  $('list').innerHTML=h;$('give').hidden=over();
+  if(S.found.length===tot){const st=isDaily()?streak():0;$('end').innerHTML=`<p><strong>Pond cleared in ${mmss()}.</strong> You found the star word ${ord(S.starAt)} of ${tot}.${st>1?` ${st}-day streak.`:''}</p><button id="share">Copy result</button>`;$('share').onclick=share}
+  else $('end').innerHTML=S.revealed?'<p style="margin:0">The words you missed are highlighted below.</p>':''}
+const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const mmss=()=>`${S.time/60|0}:${String(S.time%60).padStart(2,'0')}`;
+const clock=()=>$('t').textContent=mmss();
+function streak(){const done=new Set(store.get('done',[]));let n=0;const d=new Date(id+'T12:00');
+  for(;;){const k=[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-');if(!done.has(k))return n;n++;d.setDate(d.getDate()-1)}}
+async function share(){const s=`Polliword ${id}\n${G.sol.size} words in ${mmss()}\n★ found ${ord(S.starAt)}${S.bonus.length?`\n+${S.bonus.length} bonus`:''}`;
+  try{await navigator.clipboard.writeText(s)}catch{const t=document.createElement('textarea');t.value=s;document.body.append(t);t.select();document.execCommand('copy');t.remove()}
+  $('share').textContent='Copied'}
+function note(s,good){clearTimeout(noteTimer);const w=$('word');w.className='note'+(good?' good':'');w.textContent=s;if(s&&good!==undefined)noteTimer=setTimeout(()=>{if(!path.length)w.textContent=''},2200)}
+function showPath(){if(path.length){clearTimeout(noteTimer);$('word').className='';$('word').textContent=path.map(i=>G.L[i]).join('').toUpperCase()}drawPond()}
+
+// ---------- play ----------
+function submit(){const w=path.map(i=>G.L[i]).join('');path=[];tap=false;
+  if(w.length<4){if(w.length>1)note('Four letters or more',false);else note('');return drawPond()}
+  if(S.found.includes(w)||S.bonus.includes(w))note(`Already found ${w}`,false);
+  else if(G.sol.has(w)){const before=aliveC.size;S.found.push(w);if(w.length===maxLen&&!S.starAt)S.starAt=S.found.length;recalc();
+    const f=before-aliveC.size;note(w.length===maxLen?`★ ${w}: the star word!`:f?`${w}: ${f} new polliwog${f>1?'s':''}`:w,true);
+    if(over()&&isDaily()){const d=store.get('done',[]);if(!d.includes(id))store.set('done',[...d,id])}
+    if(over())note('Every word found',true)}
+  else if(EXTRA.has(w)){S.bonus.push(w);note(`${w}: bonus word`,true)}
+  else{note(`${w} isn’t in the word list`,false);$('word').classList.add('shake')}
+  save();draw()}
+const canStep=(a,b)=>aliveE.has(ek(a,b))&&!path.includes(b);
+function hit(ev,rad){const b=$('pond').getBoundingClientRect(),x=(ev.clientX-b.left)*400/b.width,y=(ev.clientY-b.top)*400/b.height;
+  for(let i=0;i<N*N;i++){const[a,c]=xy(i);if(Math.hypot(a-x,c-y)<rad)return i}return-1}
+$('pond').innerHTML='<g id="live"></g><g id="frogs"></g>';
+$('pond').addEventListener('pointerdown',ev=>{const i=hit(ev,42);
+  if(over()){if(i>=0)popFrogs(i);return}
+  if(i<0||!aliveC.has(i)){path=[];tap=false;note('');return drawPond()}
+  try{$('pond').setPointerCapture(ev.pointerId)}catch{}
+  dragging=true;moved=false;const last=path.at(-1);
+  if(tap&&i===last){dragging=false;return submit()}
+  if(tap&&path.length&&canStep(last,i))path.push(i);else path=[i];
+  tap=true;showPath()});
+$('pond').addEventListener('pointermove',ev=>{if(!dragging)return;
+  for(const e of ev.getCoalescedEvents?.()??[ev]){const i=hit(e,32);if(i<0||i===path.at(-1))continue;
+    if(i===path.at(-2)){path.pop();moved=true}else if(canStep(path.at(-1),i)){path.push(i);moved=true}}
+  showPath()});
+$('pond').addEventListener('pointerup',()=>{if(dragging&&moved)submit();dragging=false});
+$('pond').addEventListener('pointercancel',()=>{dragging=tap=false;path=[];drawPond()});
+function popFrogs(i){if(S.revealed||popped.has(i))return;const grp=new Set([i]),q=[i];
+  while(q.length)for(const j of NB[q.pop()])if(!popped.has(j)&&!grp.has(j)&&frogs[j]===frogs[i]){grp.add(j);q.push(j)}
+  if(grp.size<2)return note('Needs a neighbour of the same colour',false);
+  grp.forEach(j=>popped.add(j));note(popped.size===N*N?'The pond is empty. Lovely.':`Popped ${grp.size}`,true);drawPond()}
+// Typing: find any live path that spells what has been typed.
+function pathFor(s){const p=[];const go=i=>{if(G.L[i]!==s[p.length])return false;p.push(i);if(p.length===s.length)return true;
+  for(const j of NB[i])if(aliveE.has(ek(i,j))&&!p.includes(j)&&go(j))return true;p.pop();return false};
+  for(const i of aliveC)if(go(i))return p;return null}
+addEventListener('keydown',ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||over()||dragging)return;
+  if(ev.key==='Enter'&&path.length){ev.preventDefault();submit()}
+  else if(ev.key==='Backspace'&&path.length){path.pop();if(!path.length)note('');showPath()}
+  else if(ev.key==='Escape'){path=[];tap=false;note('');drawPond()}
+  else if(/^[a-z]$/i.test(ev.key)){const p=pathFor(path.map(i=>G.L[i]).join('')+ev.key.toLowerCase());
+    if(p){path=p;tap=true;showPath()}else{const w=$('word');w.classList.remove('shake');void w.offsetWidth;w.classList.add('shake')}}});
+$('rot').onclick=e=>{rot=(rot+1)%4;drawPond();e.target.blur()};
+$('daily').onclick=e=>{load(today());e.target.blur()};
+$('rand').onclick=e=>{load('r'+(Math.random()*1e6|0));e.target.blur()};
+let armed=0;$('give').onclick=e=>{const b=e.target;if(!armed){b.textContent='Reveal and end puzzle?';armed=setTimeout(()=>{armed=0;b.textContent='Reveal words'},3000);return}
+  clearTimeout(armed);armed=0;b.textContent='Reveal words';S.revealed=true;path=[];save();note('');draw()};
+setInterval(()=>{if(!document.hidden&&!over()){S.time++;clock();if(S.time%5===0)save()}},1000);
+addEventListener('pagehide',save);
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==id)load(h)});
+load(/^(\d{4}-\d\d-\d\d|r\d+)$/.test(location.hash.slice(1))?location.hash.slice(1):today());
+</script></body></html>
