@@ -1,0 +1,134 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["pytest", "playwright"]
+# ///
+"""Browser tests for docs/index.html. Run: uv run test/test_polliword.py
+
+First time only: uvx playwright install chromium
+"""
+import sys
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import sync_playwright
+
+GAME = Path(__file__).resolve().parent.parent / "docs" / "index.html"
+
+
+@pytest.fixture(scope="session")
+def browser():
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def page(browser):
+    ctx = browser.new_context(viewport={"width": 1100, "height": 760})
+    pg = ctx.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.goto(GAME.as_uri() + "#2026-12-23")
+    yield pg
+    ctx.close()
+    assert errors == []
+
+
+def test_generator(page):
+    """60 seeds: word count in range, every letter in 2+ words, no unused stems."""
+    puzzles = page.evaluate("""() => [...Array(60)].map((_, d) => {
+        const g = generate('t' + d), use = Array(16).fill(0), stems = new Set();
+        for (const ps of g.sol.values()) {
+            for (const i of new Set(ps.flat())) use[i]++;
+            for (const p of ps) p.slice(1).forEach((x, k) => stems.add(ek(p[k], x)));
+        }
+        return {words: g.sol.size, minUse: Math.min(...use), unused: g.E.size - stems.size};
+    })""")
+    for seed, p in enumerate(puzzles):
+        assert 14 <= p["words"] <= 30, (seed, p)
+        assert p["minUse"] >= 2, (seed, p)
+        assert p["unused"] == 0, (seed, p)
+
+
+def test_generator_is_deterministic(page):
+    assert page.evaluate("""() => {
+        const s = () => { const g = generate('q'); return JSON.stringify([g.L, [...g.E], [...g.sol]]) };
+        return s() === s();
+    }""")
+
+
+def test_solver_only_follows_stems(page):
+    """P-O-N-D runs along the top row; without the last stem there is no word."""
+    solve = """stems => [...solve([...'pondzzzzzzzzzzzz'],
+        new Set(stems.map(e => ek(...e)))).keys()]"""
+    assert page.evaluate(solve, [[0, 1], [1, 2], [2, 3]]) == ["pond"]
+    assert page.evaluate(solve, [[0, 1], [1, 2]]) == []
+
+
+def test_full_playthrough(page):
+    """Clear a puzzle by dragging, tapping and typing in turn, on a rotated board, then reload."""
+
+    def pos(i):
+        box = page.locator("#pond").bounding_box()
+        x, y = page.evaluate("i => xy(i)", i)
+        return box["x"] + x * box["width"] / 400, box["y"] + y * box["height"] / 400
+
+    words = page.evaluate("[...G.sol.keys()]")
+    for n, w in enumerate(words):
+        if n == 1:
+            page.click("#rot")
+        path = page.evaluate("w => pathFor(w)", w)
+        if n % 3 == 0:
+            page.mouse.move(*pos(path[0]))
+            page.mouse.down()
+            for i in path[1:]:
+                page.mouse.move(*pos(i), steps=6)
+            page.mouse.up()
+        elif n % 3 == 1:
+            for i in [*path, path[-1]]:
+                page.mouse.click(*pos(i))
+        else:
+            page.keyboard.type(w)
+            page.keyboard.press("Enter")
+        assert page.evaluate("S.found.length") == n + 1, w
+    assert "Pond cleared" in page.inner_text("#end")
+    page.reload()
+    assert page.inner_text("#n") == f"{len(words)} of {len(words)} words"
+
+
+def test_fits_phone_width(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.parametrize("sandbox", [None, "allow-scripts", "allow-scripts allow-same-origin"])
+def test_embedded_frame(browser, sandbox):
+    """Embedded previews block history.replaceState and may block localStorage."""
+    pg = browser.new_page()
+    errors = []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    pg.route("https://host.test/**",
+             lambda r: r.fulfill(body="<!DOCTYPE html><body></body>", content_type="text/html"))
+    pg.goto("https://host.test/?a=1")
+    pg.evaluate("""([html, sandbox]) => {
+        const f = document.createElement('iframe');
+        if (sandbox) f.setAttribute('sandbox', sandbox);
+        f.width = 1000; f.height = 700; f.srcdoc = html;
+        document.body.append(f);
+    }""", [GAME.read_text(encoding="utf-8"), sandbox])
+    f = pg.frame_locator("iframe")
+    f.locator("#rand").click()
+    f.locator("#which", has_text="Puzzle").wait_for()
+    frame = pg.frames[1]
+    word = frame.evaluate("[...G.sol.keys()][0]")
+    frame.evaluate("window.focus()")
+    pg.keyboard.type(word)
+    pg.keyboard.press("Enter")
+    assert f.locator("#n").inner_text().startswith("1 of ")
+    assert errors == []
+    pg.close()
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q", *sys.argv[1:]]))
