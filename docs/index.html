@@ -121,15 +121,17 @@ const store={get(k,d){try{return JSON.parse(localStorage.getItem('polliword:'+k)
 const today=()=>{const d=new Date();return[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')};
 let id,G,S,maxLen,path=[],tap=false,dragging=false,moved=false,rot=0,noteTimer,aliveC,aliveE,frogs={};
 const isDaily=()=>/^\d{4}-/.test(id);
-const over=()=>S.revealed||S.found.length===G.sol.size;
+const over=()=>S.found.length===G.sol.size;
+// Words not found when the list was revealed. Finding them later clears the pond but earns no star, time or streak.
+const missing=()=>[...G.sol.keys()].filter(w=>!S.found.includes(w));
 function save(){store.set('p:'+id,S)}
 function load(newId){id=newId;G=generate(id);
   S=store.get('p:'+id,null)||{found:[],bonus:[],time:0,starAt:0,revealed:false};
-  S.found=S.found.filter(w=>G.sol.has(w));maxLen=Math.max(...[...G.sol.keys()].map(w=>w.length));
+  S.found=S.found.filter(w=>G.sol.has(w));if(S.revealed)S.missed??=missing();maxLen=Math.max(...[...G.sol.keys()].map(w=>w.length));
   path=[];tap=dragging=false;rot=0;frogs={};popped=new Set();
   const all=S.found;S.found=[];recalc();for(const w of all){S.found.push(w);recalc()}
   if(location.hash.slice(1)!==id)try{history.replaceState(null,'','#'+id)}catch{} // not allowed in embedded previews
-  note(over()?'':'Find '+G.sol.size+' words');draw()}
+  note(S.revealed||over()?'':'Find '+G.sol.size+' words');draw()}
 let popped=new Set();
 function recalc(){aliveC=new Set();aliveE=new Set();
   for(const[w,ps]of G.sol)if(!S.found.includes(w))for(const p of ps)p.forEach((i,k)=>{aliveC.add(i);if(k)aliveE.add(ek(p[k-1],i))});
@@ -155,11 +157,12 @@ function draw(){drawPond();const tot=G.sol.size;
   $('n').textContent=`${S.found.length} of ${tot} words`;$('p').max=tot;$('p').value=S.found.length;clock();
   let h='';for(let n=maxLen;n>3;n--){const ws=[...G.sol.keys()].filter(w=>w.length===n).sort();if(!ws.length)continue;
     const f=ws.filter(w=>S.found.includes(w)),left=ws.length-f.length;
-    h+=`<h2>${n===maxLen?'<span class="star">★</span> ':''}${n} letters${left&&!S.revealed?`, ${left} left`:''}</h2><div class="words">${(S.revealed?ws:f).map(w=>`<span class="${f.includes(w)?n===maxLen?'star':'':'miss'}">${w}</span>`).join('')}</div>`}
+    h+=`<h2>${n===maxLen?'<span class="star">★</span> ':''}${n} letters${left&&!S.revealed?`, ${left} left`:''}</h2><div class="words">${(S.revealed?ws:f).map(w=>`<span class="${f.includes(w)?n===maxLen&&!S.missed?.includes(w)?'star':'':'miss'}">${w}</span>`).join('')}</div>`}
   if(S.bonus.length)h+=`<h2>Bonus words</h2><div class="words">${S.bonus.map(w=>`<span>${w}</span>`).join('')}</div>`;
-  $('list').innerHTML=h;$('give').hidden=over();
-  if(S.found.length===tot){const st=isDaily()?streak():0;$('end').innerHTML=`<p><strong>Pond cleared in ${mmss()}.</strong> You found the star word ${ord(S.starAt)} of ${tot}.${st>1?` ${st}-day streak.`:''}</p><button id="share">Copy result</button>`;$('share').onclick=share}
-  else $('end').innerHTML=S.revealed?'<p style="margin:0">The words you missed are highlighted below.</p>':''}
+  $('list').innerHTML=h;$('give').hidden=S.revealed||over();
+  if(S.revealed)$('end').innerHTML=`<p style="margin:0">${over()?'<strong>Pond cleared</strong> with the words revealed.':'The words you missed are highlighted below. You can keep finding them.'}</p>`;
+  else if(over()){const st=isDaily()?streak():0;$('end').innerHTML=`<p><strong>Pond cleared in ${mmss()}.</strong> You found the star word ${ord(S.starAt)} of ${tot}.${st>1?` ${st}-day streak.`:''}</p><button id="share">Copy result</button>`;$('share').onclick=share}
+  else $('end').innerHTML=''}
 const ord=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
 const mmss=()=>`${S.time/60|0}:${String(S.time%60).padStart(2,'0')}`;
 const clock=()=>$('t').textContent=mmss();
@@ -175,9 +178,9 @@ function showPath(){if(path.length){clearTimeout(noteTimer);$('word').className=
 function submit(){const w=path.map(i=>G.L[i]).join('');path=[];tap=false;
   if(w.length<4){if(w.length>1)note('Four letters or more',false);else note('');return drawPond()}
   if(S.found.includes(w)||S.bonus.includes(w))note(`Already found ${w}`,false);
-  else if(G.sol.has(w)){const before=aliveC.size;S.found.push(w);if(w.length===maxLen&&!S.starAt)S.starAt=S.found.length;recalc();
-    const f=before-aliveC.size;note(w.length===maxLen?`★ ${w}: the star word!`:f?`${w}: ${f} new polliwog${f>1?'s':''}`:w,true);
-    if(over()&&isDaily()){const d=store.get('done',[]);if(!d.includes(id))store.set('done',[...d,id])}
+  else if(G.sol.has(w)){const before=aliveC.size;S.found.push(w);const star=w.length===maxLen&&!S.revealed;if(star&&!S.starAt)S.starAt=S.found.length;recalc();
+    const f=before-aliveC.size;note(star?`★ ${w}: the star word!`:f?`${w}: ${f} new polliwog${f>1?'s':''}`:w,true);
+    if(over()&&!S.revealed&&isDaily()){const d=store.get('done',[]);if(!d.includes(id))store.set('done',[...d,id])}
     if(over())note('Every word found',true)}
   else if(EXTRA.has(w)){S.bonus.push(w);note(`${w}: bonus word`,true)}
   else{note(`${w} isn’t in the word list`,false);$('word').classList.add('shake')}
@@ -200,7 +203,7 @@ $('pond').addEventListener('pointermove',ev=>{if(!dragging)return;
   showPath()});
 $('pond').addEventListener('pointerup',()=>{if(dragging&&moved)submit();dragging=false});
 $('pond').addEventListener('pointercancel',()=>{dragging=tap=false;path=[];drawPond()});
-function popFrogs(i){if(S.revealed||popped.has(i))return;const grp=new Set([i]),q=[i];
+function popFrogs(i){if(popped.has(i))return;const grp=new Set([i]),q=[i];
   while(q.length)for(const j of NB[q.pop()])if(!popped.has(j)&&!grp.has(j)&&frogs[j]===frogs[i]){grp.add(j);q.push(j)}
   if(grp.size<2)return note('Needs a neighbour of the same colour',false);
   grp.forEach(j=>popped.add(j));note(popped.size===N*N?'The pond is empty. Lovely.':`Popped ${grp.size}`,true);drawPond()}
@@ -217,9 +220,9 @@ addEventListener('keydown',ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||over()||dr
 $('rot').onclick=e=>{rot=(rot+1)%4;drawPond();e.target.blur()};
 $('daily').onclick=e=>{load(today());e.target.blur()};
 $('rand').onclick=e=>{load('r'+(Math.random()*1e6|0));e.target.blur()};
-let armed=0;$('give').onclick=e=>{const b=e.target;if(!armed){b.textContent='Reveal and end puzzle?';armed=setTimeout(()=>{armed=0;b.textContent='Reveal words'},3000);return}
-  clearTimeout(armed);armed=0;b.textContent='Reveal words';S.revealed=true;path=[];save();note('');draw()};
-setInterval(()=>{if(!document.hidden&&!over()){S.time++;clock();if(S.time%5===0)save()}},1000);
+let armed=0;$('give').onclick=e=>{const b=e.target;if(!armed){b.textContent='Reveal and stop the clock?';armed=setTimeout(()=>{armed=0;b.textContent='Reveal words'},3000);return}
+  clearTimeout(armed);armed=0;b.textContent='Reveal words';S.revealed=true;S.missed=missing();path=[];tap=false;save();note('');draw()};
+setInterval(()=>{if(!document.hidden&&!S.revealed&&!over()){S.time++;clock();if(S.time%5===0)save()}},1000);
 addEventListener('pagehide',save);
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==id)load(h)});
 load(/^(\d{4}-\d\d-\d\d|r\d+)$/.test(location.hash.slice(1))?location.hash.slice(1):today());

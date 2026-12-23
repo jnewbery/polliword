@@ -6,6 +6,7 @@
 
 First time only: uvx playwright install chromium
 """
+import re
 import sys
 from pathlib import Path
 
@@ -95,6 +96,37 @@ def test_full_playthrough(page):
     assert "Pond cleared" in page.inner_text("#end")
     page.reload()
     assert page.inner_text("#n") == f"{len(words)} of {len(words)} words"
+
+
+def test_play_on_after_reveal(page):
+    """Revealed words turn from red to the normal text colour as they are found, without earning anything."""
+
+    def enter(w):
+        page.keyboard.type(w)
+        page.keyboard.press("Enter")
+
+    def colour(w):
+        return page.locator("#list span", has_text=re.compile(f"^{w}$")).evaluate("e => getComputedStyle(e).color")
+
+    words = page.evaluate("[...G.sol.keys()].sort((a, b) => a.length - b.length)")
+    enter(words[0])
+    page.click("#give")
+    page.click("#give")
+    ink = page.evaluate("getComputedStyle(document.body).color")
+    assert page.locator("#list .miss").count() == len(words) - 1
+    assert colour(words[0]) == ink
+    time = page.evaluate("S.time")
+    for n, w in enumerate(words[1:], 2):
+        assert colour(w) != ink, w
+        enter(w)
+        assert colour(w) == ink, w
+        assert page.locator("#list .miss").count() == len(words) - n
+        if n == 3:
+            page.reload()
+            assert page.locator("#list .miss").count() == len(words) - n
+    assert "with the words revealed" in page.inner_text("#end")
+    assert page.locator("#share").count() == 0
+    assert page.evaluate("[S.starAt, S.time, store.get('done', []).length]") == [0, time, 0]
 
 
 def test_fits_phone_width(page):
