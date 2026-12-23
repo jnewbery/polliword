@@ -165,8 +165,8 @@ def test_rotate_animates(page):
     assert page.evaluate("document.getElementById('pond').getAnimations().length") == 0
 
 
-def test_only_new_polliwogs_animate(page):
-    """Finding a word animates the polliwogs it creates; the rest stay still, as they do on rotate and reload."""
+def test_only_new_tadpoles_animate(page):
+    """Finding a word animates the tadpoles it creates; the rest stay still, as they do on rotate and reload."""
     page.evaluate("""() => {
         window.shown = () => [...document.querySelectorAll('#frogs > g')].map(g => +g.dataset.i).sort();
         window.moving = () => document.getAnimations().filter(a => a.effect.target.matches('.frog'))
@@ -195,7 +195,7 @@ def test_only_new_polliwogs_animate(page):
 
 
 def test_consecutive_reveals_differ_in_colour(page):
-    """Polliwogs from one word share a colour, which is never that of the reveal before. Reloading keeps them."""
+    """Tadpoles from one word share a colour, which is never that of the reveal before. Reloading keeps them."""
     for seed in range(1, 13):
         reveals, kept = page.evaluate("""id => {
             load(id);
@@ -216,7 +216,7 @@ def test_consecutive_reveals_differ_in_colour(page):
         assert all(a != b for a, b in zip(reveals, reveals[1:])), (seed, reveals)
 
 
-def test_polliwogs_dance_when_finished(page):
+def test_tadpoles_dance_when_finished(page):
     """Nobody dances until the last word; then all 16 do, rippling out from one corner."""
     dancers = """() => document.getAnimations().filter(a => a.animationName === 'dance')
         .map(a => a.effect.getTiming().delay)"""

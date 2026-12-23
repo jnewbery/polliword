@@ -2,17 +2,17 @@
 
 Play it at **https://jnewbery.github.io/polliword/**
 
-A daily word puzzle: trace words along the stems of a lily pond until every letter has turned into a polliwog. There's
+A daily word puzzle: trace words along the stems of a lily pond until every letter has turned into a tadpole. There's
 a new puzzle each day, plus as many random ones as you like.
 
 ## How to play
 
 - Trace words of four or more letters along the stems, using each letter at most once per word. Drag, tap letter by
   letter (tap the last one again to submit), or type and press Enter.
-- When you've found every word that uses a letter, it turns into a polliwog. Stems disappear once no remaining word
+- When you've found every word that uses a letter, it turns into a tadpole. Stems disappear once no remaining word
   needs them.
 - Find every word to clear the pond. The longest earns the star, and valid but obscure words count as bonuses.
-- Once the pond is clear, tap groups of two or more matching polliwogs to pop them.
+- Once the pond is clear, tap groups of two or more matching tadpoles to pop them.
 
 ## How it's served
 
