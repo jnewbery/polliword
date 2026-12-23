@@ -232,6 +232,24 @@ def test_polliwogs_dance_when_finished(page):
     assert page.evaluate(dancers) == []
 
 
+def test_title_bounces_on_load_and_hover(page):
+    """The title bounces once when the page loads and once per hover, and still reads as Polliword."""
+    bouncing = """() => document.getAnimations().filter(a => a.animationName === 'bounce')
+        .map(a => a.effect.getTiming().iterations)"""
+    settle = "document.getAnimations().forEach(a => a.finish())"
+    assert page.get_by_role("heading", name="Polliword").count() == 1
+    page.reload()
+    assert page.evaluate(bouncing) == [1] * 9
+    page.evaluate(settle)
+    assert page.evaluate(bouncing) == []
+    for _ in range(2):
+        page.hover("#logo")
+        assert page.evaluate(bouncing) == [1] * 9
+        page.evaluate(settle)
+        page.mouse.move(5, 700)
+        assert page.evaluate(bouncing) == []
+
+
 def test_fits_phone_width(page):
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth") <= 390

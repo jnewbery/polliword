@@ -12,7 +12,10 @@
 body{margin:0;overflow-x:clip;background:var(--water);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
 main{max-width:960px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:12px 40px;grid-template-columns:minmax(0,500px) minmax(0,1fr)}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
-h1{font-size:26px;margin:0;letter-spacing:-.02em}
+h1{margin:0;width:225px}h1 svg{display:block;width:100%;overflow:visible}
+h1 path{stroke-linecap:round}h1 text{font:900 46px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;text-anchor:middle;stroke-linejoin:round}
+.b{transform-box:fill-box;transform-origin:50% 100%}.bounce .b{animation:bounce .7s ease-in-out var(--d)}
+@keyframes bounce{0%,100%{transform:none}22%{transform:scale(1.12,.84)}55%{transform:translateY(-10px) scale(.95,1.07)}82%{transform:scale(1.05,.94)}}
 #which{color:var(--soft)}
 .sp{flex:1}
 button{font:inherit;font-weight:600;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 13px;min-height:40px;cursor:pointer}
@@ -50,9 +53,9 @@ h2{font-size:15px;margin:16px 0 4px;font-weight:600;color:var(--soft)}
 .star{color:var(--star)}.miss{color:var(--hot)}
 details{margin-top:22px;color:var(--soft)}details p{margin:8px 0}
 #end:empty{display:none}#end{background:var(--panel);border-radius:12px;padding:14px;margin-top:14px}#end p{margin:0 0 10px}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}header .sp{display:none}#which{flex:1 0 60%}}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}header .sp{display:none}h1{width:190px}#which{flex:1 0 38%}}
 </style></head><body><main>
-<header><h1>Polliword</h1><span id="which"></span><span class="sp"></span>
+<header><h1 id="logo" class="bounce">Polliword</h1><span id="which"></span><span class="sp"></span>
 <button id="daily">Today</button><button id="rand">New puzzle</button></header>
 <section><div id="word" aria-live="polite"></div><svg id="pond" viewBox="0 0 400 400" role="img" aria-label="Letter grid"></svg>
 <div class="bar"><button id="rot">Rotate</button><button id="give">Reveal words</button></div></section>
@@ -154,7 +157,17 @@ function recalc(){aliveC=new Set();aliveE=new Set();
 // ---------- drawing ----------
 const xy=i=>{let r=i/N|0,c=i%N;for(let k=0;k<rot;k++)[r,c]=[c,N-1-r];return[50+100*c,50+100*r]};
 const FC=['#e8b93c','#e2725b','#6fa8dc','#8bc34a'];
-const frogSVG=c=>`<g class="frog new"><g fill="var(--water)" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke"><path d="M-17 14L-20 23L-25 23M1 14L4 23L-1 23" fill="none" stroke-width="9.5"/><ellipse cx="-9" cy="1" rx="21" ry="18"/><path d="M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z"/></g><path d="M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z" fill="${c}" opacity=".75"/><g stroke="${c}" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-17 14L-20 23L-25 23"/><path d="M1 14L4 23L-1 23"/></g><ellipse cx="-9" cy="1" rx="21" ry="18" fill="${c}"/><circle cx="-18" cy="-4" r="5.5" fill="#fff"/><circle cx="-2" cy="-4" r="5.5" fill="#fff"/><circle cx="-18.5" cy="-3.5" r="3" fill="#14342f"/><circle cx="-2.5" cy="-3.5" r="3" fill="#14342f"/><path d="M-15 6Q-10 11 -5 6" stroke="#14342f" stroke-width="2.2" fill="none" stroke-linecap="round"/></g>`;
+const TAIL='M2 -8C16 -12 20 4 27 -2C32 -7 30 -16 36 -19C41 -6 38 12 25 14C16 15 12 12 2 13Z';
+const tadpole=(c,tail)=>`<g fill="var(--water)" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" paint-order="stroke"><path d="M-17 14L-20 23L-25 23M1 14L4 23L-1 23" fill="none" stroke-width="9.5"/><ellipse cx="-9" cy="1" rx="21" ry="18"/><path d="${tail}"/></g><path d="${tail}" fill="${c}" opacity=".75"/><g stroke="${c}" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M-17 14L-20 23L-25 23"/><path d="M1 14L4 23L-1 23"/></g><ellipse cx="-9" cy="1" rx="21" ry="18" fill="${c}"/><circle cx="-18" cy="-4" r="5.5" fill="#fff"/><circle cx="-2" cy="-4" r="5.5" fill="#fff"/><circle cx="-18.5" cy="-3.5" r="3" fill="#14342f"/><circle cx="-2.5" cy="-3.5" r="3" fill="#14342f"/><path d="M-15 6Q-10 11 -5 6" stroke="#14342f" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+const frogSVG=c=>`<g class="frog new">${tadpole(c,TAIL)}</g>`;
+// The title: tilted letters in the frog colours, with tadpoles for the o's, tails up so the next letter fits close. It bounces on load and on hover.
+const LOGO_X=[26,67,94,111,129,159,205,232,259];
+$('logo').innerHTML=`<svg viewBox="0 8 284 62" role="img" aria-label="Polliword">${[...'Polliword'].map((c,i)=>{const o=c==='o',f=FC[i%4],up=i%2?1:-1;
+  return`<g transform="translate(${LOGO_X[i]} ${o?45:58+2*up}) ${o?'scale(.8)':`rotate(${6*up})`}"><g class="b" style="--d:${i*.07}s">${o?tadpole(f,'M0 -12C8 -9 14 -10 15 -17C15 -22 19 -26 22 -22C27 -10 20 5 8 11Z')
+    :c==='i'?`<path d="M0 -5V-17M0 -36h.01" stroke="#000" stroke-width="16"/><path d="M0 -5V-17M0 -36h.01" stroke="${f}" stroke-width="12"/>`
+    :`<text stroke="#000" stroke-width="7">${c}</text><text fill="${f}" stroke="${f}" stroke-width="3">${c}</text>`}</g></g>`}).join('')}</svg>`;
+$('logo').onpointerenter=()=>{const l=$('logo');if(l.getAnimations({subtree:true}).length)return;
+  l.classList.remove('bounce');void l.offsetWidth;l.classList.add('bounce')};
 // Existing frogs are moved, not redrawn, so only new ones animate.
 function drawFrogs(){const box=$('frogs');
   for(let i=0;i<N*N;i++){let g=box.querySelector(`[data-i="${i}"]`);
