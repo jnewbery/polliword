@@ -192,6 +192,22 @@ def test_only_new_polliwogs_animate(page):
     assert page.evaluate("() => { load(id); return [shown().length > 0, moving()]; }") == [True, []]
 
 
+def test_polliwogs_dance_when_finished(page):
+    """Nobody dances until the last word; then all 16 do, rippling out from one corner."""
+    dancers = """() => document.getAnimations().filter(a => a.animationName === 'dance')
+        .map(a => a.effect.getTiming().delay)"""
+    solve = "ws => { for (const w of ws) { path = pathFor(w); submit(); } }"
+    words = page.evaluate("[...G.sol.keys()]")
+    page.evaluate(solve, words[:-1])
+    assert page.evaluate(dancers) == []
+    page.evaluate(solve, words[-1:])
+    delays = page.evaluate(dancers)
+    assert len(delays) == 16
+    assert len({round(d) for d in delays}) == 7
+    page.emulate_media(reduced_motion="reduce")
+    assert page.evaluate(dancers) == []
+
+
 def test_fits_phone_width(page):
     page.set_viewport_size({"width": 390, "height": 844})
     assert page.evaluate("document.documentElement.scrollWidth") <= 390

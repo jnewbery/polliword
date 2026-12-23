@@ -30,9 +30,12 @@ svg#pond{overflow:visible;display:block;width:100%;touch-action:none;user-select
 .pad{fill:var(--pad)}.cell text{fill:var(--padtext);font-weight:700;font-size:27px;text-anchor:middle;dominant-baseline:central}
 .cell.on .pad{fill:var(--hot)}.cell.on text{fill:var(--water)}
 .frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1)}
-.done .frog{animation:hop .7s ease-in-out infinite alternate}
+/* --d delays each frog so the dance ripples across the pond; --s makes neighbours lean opposite ways. */
+.done .frog{animation:dance 1.4s ease-in-out var(--d) infinite;transform-origin:0 25px}
+.done .frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1),dance 1.4s ease-in-out calc(.4s + var(--d)) infinite}
 @keyframes pop{from{transform:scale(.2)}}
-@keyframes hop{to{transform:translateY(-9px)}}
+@keyframes dance{0%,50%,100%{transform:none}8%,42%,58%,92%{transform:scale(1.12,.86)}
+  25%{transform:translateY(-16px) rotate(calc(var(--s)*-14deg)) scale(.94,1.1)}75%{transform:translateY(-16px) rotate(calc(var(--s)*14deg)) scale(.94,1.1)}}
 .shake{animation:sh .25s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .bar{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -151,7 +154,7 @@ const frogSVG=c=>`<g class="frog new"><g fill="var(--water)" stroke="#000" strok
 function drawFrogs(){const box=$('frogs');
   for(let i=0;i<N*N;i++){let g=box.querySelector(`[data-i="${i}"]`);
     if(frogs[i]===undefined||popped.has(i)){g?.remove();continue}
-    if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}"><g class="up">${frogSVG(FC[frogs[i]])}</g></g>`);g=box.lastElementChild}
+    if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}" style="--d:${((i/N|0)+i%N)*.1}s;--s:${((i/N|0)+i%N)%2?-1:1}"><g class="up">${frogSVG(FC[frogs[i]])}</g></g>`);g=box.lastElementChild}
     g.setAttribute('transform',`translate(${xy(i).join(' ')})`)}}
 function drawPond(){let h='';
   for(const e of G.E)if(aliveE.has(e)){const[a,b]=xy(e/100|0),[c,d]=xy(e%100);h+=`<line class="stem" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
