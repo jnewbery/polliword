@@ -27,7 +27,7 @@ button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-
 #word{height:44px;font-size:30px;font-weight:700;text-align:center;letter-spacing:.06em;white-space:nowrap}
 #word.note{font-size:18px;font-weight:600;letter-spacing:0;color:var(--soft);line-height:44px}
 #word.good{color:var(--ink)}
-svg#pond{overflow:visible;display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+svg#pond.done{cursor:default}svg#pond{overflow:visible;display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
 /* --turn swings the whole board; .up turns each letter and frog back so they stay upright. */
 @property --turn{syntax:'<angle>';inherits:true;initial-value:0deg}
 #live,#frogs{transform:rotate(var(--turn));transform-origin:200px 200px}.up{transform:rotate(calc(-1*var(--turn)))}
@@ -67,7 +67,7 @@ details{margin-top:22px;color:var(--soft)}details p{margin:8px 0}
 <details><summary>How to play</summary>
 <p>Trace words of four or more letters along the stems. Each letter can be used once per word. Drag, tap letter by letter (tap the last one again to submit), or type and press Enter.</p>
 <p>When every word that uses a letter has been found, it turns into a tadpole. The longest word earns the star.</p>
-<p>Valid but obscure words count as bonuses. After you finish, tap groups of two or more matching tadpoles to pop them.</p></details></aside>
+<p>Valid but obscure words count as bonuses.</p></details></aside>
 </main>
 <script id="common" type="text/plain">@@COMMON@@</script>
 <script id="extra" type="text/plain">@@EXTRA@@</script>
@@ -144,16 +144,15 @@ function save(){store.set('p:'+id,S)}
 function load(newId){id=newId;G=generate(id);
   S=store.get('p:'+id,null)||{found:[],bonus:[],time:0,starAt:0,revealed:false};
   S.found=S.found.filter(w=>G.sol.has(w));if(S.revealed)S.missed??=missing();maxLen=Math.max(...[...G.sol.keys()].map(w=>w.length));
-  path=[];tap=dragging=false;rot=0;frogs={};reveals=0;popped=new Set();
+  path=[];tap=dragging=false;rot=0;frogs={};reveals=0;
   const all=S.found;S.found=[];recalc();for(const w of all){S.found.push(w);recalc()}
   if(location.hash.slice(1)!==id)try{history.replaceState(null,'','#'+id)}catch{} // not allowed in embedded previews
   note(S.revealed||over()?'':'Find '+G.sol.size+' words');
   $('frogs').innerHTML='';draw();for(const f of document.querySelectorAll('.frog'))f.classList.remove('new')}
-let popped=new Set(),reveals=0;
+let reveals=0;
 function recalc(){aliveC=new Set();aliveE=new Set();
   for(const[w,ps]of G.sol)if(!S.found.includes(w))for(const p of ps)p.forEach((i,k)=>{aliveC.add(i);if(k)aliveE.add(ek(p[k-1],i))});
-  // Letters retired by the same word share a frog colour, so solve order shapes the popping game.
-  // Each reveal takes the next colour, so consecutive reveals always differ.
+  // Letters retired by the same word share a frog colour. Each reveal takes the next one, so consecutive reveals always differ.
   const fresh=[...Array(N*N).keys()].filter(i=>!aliveC.has(i)&&frogs[i]===undefined);
   if(fresh.length){for(const i of fresh)frogs[i]=reveals%FC.length;reveals++}}
 
@@ -174,7 +173,7 @@ $('logo').onpointerenter=()=>{const l=$('logo');if(l.getAnimations({subtree:true
 // Existing frogs are moved, not redrawn, so only new ones animate.
 function drawFrogs(){const box=$('frogs');
   for(let i=0;i<N*N;i++){let g=box.querySelector(`[data-i="${i}"]`);
-    if(frogs[i]===undefined||popped.has(i)){g?.remove();continue}
+    if(frogs[i]===undefined){g?.remove();continue}
     if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}" style="--d:${((i/N|0)+i%N)*.1}s;--s:${((i/N|0)+i%N)%2?-1:1}"><g class="up">${frogSVG(FC[frogs[i]])}</g></g>`);g=box.lastElementChild}
     g.setAttribute('transform',`translate(${xy(i).join(' ')})`)}}
 function drawPond(){let h='';
@@ -224,8 +223,7 @@ function hit(ev,rad){const b=$('pond').getBoundingClientRect(),u=(ev.clientX-b.l
   t=turn()*Math.PI/180,x=200+u*Math.cos(t)+v*Math.sin(t),y=200-u*Math.sin(t)+v*Math.cos(t);
   for(let i=0;i<N*N;i++){const[a,c]=xy(i);if(Math.hypot(a-x,c-y)<rad)return i}return-1}
 $('pond').innerHTML='<g id="live"></g><g id="frogs"></g>';
-$('pond').addEventListener('pointerdown',ev=>{const i=hit(ev,42);
-  if(over()){if(i>=0)popFrogs(i);return}
+$('pond').addEventListener('pointerdown',ev=>{if(over())return;const i=hit(ev,42);
   if(i<0||!aliveC.has(i)){path=[];tap=false;note('');return drawPond()}
   try{$('pond').setPointerCapture(ev.pointerId)}catch{}
   dragging=true;moved=false;const last=path.at(-1);
@@ -238,10 +236,6 @@ $('pond').addEventListener('pointermove',ev=>{if(!dragging)return;
   showPath()});
 $('pond').addEventListener('pointerup',()=>{if(dragging&&moved)submit();dragging=false});
 $('pond').addEventListener('pointercancel',()=>{dragging=tap=false;path=[];drawPond()});
-function popFrogs(i){if(popped.has(i))return;const grp=new Set([i]),q=[i];
-  while(q.length)for(const j of NB[q.pop()])if(!popped.has(j)&&!grp.has(j)&&frogs[j]===frogs[i]){grp.add(j);q.push(j)}
-  if(grp.size<2)return note('Needs a neighbour of the same colour',false);
-  grp.forEach(j=>popped.add(j));note(popped.size===N*N?'The pond is empty. Lovely.':`Popped ${grp.size}`,true);drawPond()}
 // Typing: find any live path that spells what has been typed.
 function pathFor(s){const p=[];const go=i=>{if(G.L[i]!==s[p.length])return false;p.push(i);if(p.length===s.length)return true;
   for(const j of NB[i])if(aliveE.has(ek(i,j))&&!p.includes(j)&&go(j))return true;p.pop();return false};

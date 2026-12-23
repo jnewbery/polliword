@@ -12,7 +12,6 @@ a new puzzle each day, plus as many random ones as you like.
 - When you've found every word that uses a letter, it turns into a tadpole. Stems disappear once no remaining word
   needs them.
 - Find every word to clear the pond. The longest earns the star, and valid but obscure words count as bonuses.
-- Once the pond is clear, tap groups of two or more matching tadpoles to pop them.
 
 ## How it's served
 

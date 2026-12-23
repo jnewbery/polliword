@@ -228,6 +228,9 @@ def test_tadpoles_dance_when_finished(page):
     delays = page.evaluate(dancers)
     assert len(delays) == 16
     assert len({round(d) for d in delays}) == 7
+    page.locator("#pond").click(position={"x": 60, "y": 60})
+    assert page.locator("#frogs .frog").count() == 16
+    assert page.inner_text("#word") == "Every word found"
     page.emulate_media(reduced_motion="reduce")
     assert page.evaluate(dancers) == []
 
