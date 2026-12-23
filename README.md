@@ -1,5 +1,7 @@
 # Polliword
 
+Play it at **https://jnewbery.github.io/polliword/**
+
 A daily word puzzle: trace words along the stems of a lily pond until every letter has turned into a polliwog. There's
 a new puzzle each day, plus as many random ones as you like.
 
@@ -11,6 +13,12 @@ a new puzzle each day, plus as many random ones as you like.
   needs them.
 - Find every word to clear the pond. The longest earns the star, and valid but obscure words count as bonuses.
 - Once the pond is clear, tap groups of two or more matching polliwogs to pop them.
+
+## How it's served
+
+GitHub Pages publishes the `docs/` folder of the `main` branch (Settings → Pages → Branch: `main`, folder: `/docs`).
+Pushing to `main` updates the live site within a minute or two. Only files inside `docs/` are published, so rebuild
+before pushing if you've changed `template.html`.
 
 ## Running it locally
 
