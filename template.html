@@ -9,7 +9,7 @@
 :root{--water:#dcebe6;--ink:#14342f;--soft:#4d6d66;--stem:#8fb5a4;--pad:#2f7d57;--padtext:#fff;--panel:#eef6f2;--hot:#d9480f;--star:#a86400;--line:#b9d3c8;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--water:#0d2422;--ink:#e2f1ea;--soft:#93b5aa;--stem:#3f6b5d;--pad:#2f7d57;--panel:#14312d;--hot:#ff9a4d;--star:#f5c04a;--line:#2a4f47;color-scheme:dark}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--water);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
+body{margin:0;overflow-x:clip;background:var(--water);color:var(--ink);font:16px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif}
 main{max-width:960px;margin:0 auto;padding:20px 16px 48px;display:grid;gap:12px 40px;grid-template-columns:minmax(0,500px) minmax(0,1fr)}
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 h1{font-size:26px;margin:0;letter-spacing:-.02em}
@@ -21,7 +21,10 @@ button:focus-visible,summary:focus-visible{outline:3px solid var(--hot);outline-
 #word{height:44px;font-size:30px;font-weight:700;text-align:center;letter-spacing:.06em;white-space:nowrap}
 #word.note{font-size:18px;font-weight:600;letter-spacing:0;color:var(--soft);line-height:44px}
 #word.good{color:var(--ink)}
-svg#pond{display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+svg#pond{overflow:visible;display:block;width:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+/* --turn swings the whole board; .up turns each letter and frog back so they stay upright. */
+@property --turn{syntax:'<angle>';inherits:true;initial-value:0deg}
+#live,#frogs{transform:rotate(var(--turn));transform-origin:200px 200px}.up{transform:rotate(calc(-1*var(--turn)))}
 .stem{stroke:var(--stem);stroke-width:7;stroke-linecap:round;transition:opacity .4s}
 .trace{stroke:var(--hot);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
 .pad{fill:var(--pad)}.cell text{fill:var(--padtext);font-weight:700;font-size:27px;text-anchor:middle;dominant-baseline:central}
@@ -148,13 +151,13 @@ const frogSVG=c=>`<g class="frog new"><g fill="var(--water)" stroke="#000" strok
 function drawFrogs(){const box=$('frogs');
   for(let i=0;i<N*N;i++){let g=box.querySelector(`[data-i="${i}"]`);
     if(frogs[i]===undefined||popped.has(i)){g?.remove();continue}
-    if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}">${frogSVG(FC[frogs[i]])}</g>`);g=box.lastElementChild}
+    if(!g){box.insertAdjacentHTML('beforeend',`<g data-i="${i}"><g class="up">${frogSVG(FC[frogs[i]])}</g></g>`);g=box.lastElementChild}
     g.setAttribute('transform',`translate(${xy(i).join(' ')})`)}}
 function drawPond(){let h='';
   for(const e of G.E)if(aliveE.has(e)){const[a,b]=xy(e/100|0),[c,d]=xy(e%100);h+=`<line class="stem" x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`}
   if(path.length>1)h+=`<polyline class="trace" points="${path.map(i=>xy(i).join()).join(' ')}"/>`;
   for(let i=0;i<N*N;i++){const[x,y]=xy(i);
-    if(aliveC.has(i)){const on=path.includes(i);h+=`<g class="cell${on?' on':''}" transform="translate(${x} ${y})"><path class="pad" transform="rotate(-67.5)" d="M21 0L28.85 -3A29 29 0 1 0 28.85 3Z"/><text y="1">${G.L[i].toUpperCase()}</text></g>`}}
+    if(aliveC.has(i)){const on=path.includes(i);h+=`<g class="cell${on?' on':''}" transform="translate(${x} ${y})"><g class="up"><path class="pad" transform="rotate(-67.5)" d="M21 0L28.85 -3A29 29 0 1 0 28.85 3Z"/><text y="1">${G.L[i].toUpperCase()}</text></g></g>`}}
   $('pond').querySelector('#live').innerHTML=h;
   drawFrogs();
   $('pond').classList.toggle('done',S.found.length===G.sol.size)}
@@ -192,7 +195,9 @@ function submit(){const w=path.map(i=>G.L[i]).join('');path=[];tap=false;
   else{note(`${w} isn’t in the word list`,false);$('word').classList.add('shake')}
   save();draw()}
 const canStep=(a,b)=>aliveE.has(ek(a,b))&&!path.includes(b);
-function hit(ev,rad){const b=$('pond').getBoundingClientRect(),x=(ev.clientX-b.left)*400/b.width,y=(ev.clientY-b.top)*400/b.height;
+const turn=()=>parseFloat(getComputedStyle($('pond')).getPropertyValue('--turn'))||0; // degrees, 0 at rest
+function hit(ev,rad){const b=$('pond').getBoundingClientRect(),u=(ev.clientX-b.left)*400/b.width-200,v=(ev.clientY-b.top)*400/b.height-200,
+  t=turn()*Math.PI/180,x=200+u*Math.cos(t)+v*Math.sin(t),y=200-u*Math.sin(t)+v*Math.cos(t);
   for(let i=0;i<N*N;i++){const[a,c]=xy(i);if(Math.hypot(a-x,c-y)<rad)return i}return-1}
 $('pond').innerHTML='<g id="live"></g><g id="frogs"></g>';
 $('pond').addEventListener('pointerdown',ev=>{const i=hit(ev,42);
@@ -223,7 +228,8 @@ addEventListener('keydown',ev=>{if(ev.metaKey||ev.ctrlKey||ev.altKey||over()||dr
   else if(ev.key==='Escape'){path=[];tap=false;note('');drawPond()}
   else if(/^[a-z]$/i.test(ev.key)){const p=pathFor(path.map(i=>G.L[i]).join('')+ev.key.toLowerCase());
     if(p){path=p;tap=true;showPath()}else{const w=$('word');w.classList.remove('shake');void w.offsetWidth;w.classList.add('shake')}}});
-$('rot').onclick=e=>{rot=(rot+1)%4;drawPond();e.target.blur()};
+$('rot').onclick=e=>{const from=turn()-90;rot=(rot+1)%4;drawPond();e.target.blur();
+  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)$('pond').animate([{'--turn':from+'deg'},{'--turn':'0deg'}],{duration:450,easing:'ease-in-out'})};
 $('daily').onclick=e=>{load(today());e.target.blur()};
 $('rand').onclick=e=>{load('r'+(Math.random()*1e6|0));e.target.blur()};
 let armed=0;$('give').onclick=e=>{const b=e.target;if(!armed){b.textContent='Reveal and stop the clock?';armed=setTimeout(()=>{armed=0;b.textContent='Reveal words'},3000);return}

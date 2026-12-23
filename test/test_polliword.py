@@ -79,6 +79,7 @@ def test_full_playthrough(page):
     for n, w in enumerate(words):
         if n == 1:
             page.click("#rot")
+            page.wait_for_function("!document.getElementById('pond').getAnimations().length")
         path = page.evaluate("w => pathFor(w)", w)
         if n % 3 == 0:
             page.mouse.move(*pos(path[0]))
@@ -129,12 +130,47 @@ def test_play_on_after_reveal(page):
     assert page.evaluate("[S.starAt, S.time, store.get('done', []).length]") == [0, time, 0]
 
 
+def test_rotate_animates(page):
+    """The board swings a quarter turn from where it was, letters stay upright, and taps land mid-turn."""
+    page.evaluate("""() => {
+        window.at = () => [...document.querySelectorAll('.cell .up')].map(g => {
+            const m = g.getScreenCTM(), b = document.getElementById('pond').getBoundingClientRect();
+            return [(m.e - b.left) * 400 / b.width, (m.f - b.top) * 400 / b.height, m.b];
+        });
+        window.spin = ms => {
+            document.getElementById('rot').click();
+            window.anim = document.getElementById('pond').getAnimations().at(-1);
+            anim.pause();
+            anim.currentTime = ms;
+        };
+    }""")
+    rest = page.evaluate("at()")
+    start = page.evaluate("() => { spin(0); return at(); }")
+    for a, b in zip(rest, start):
+        assert a == pytest.approx(b, abs=0.1)
+    half = page.evaluate("() => { anim.currentTime = 225; return at(); }")
+    # The top-left letter passes the top middle of the board on its way to the top right.
+    assert half[0] == pytest.approx([200, 200 - 150 * 2 ** 0.5, 0], abs=0.5)
+    assert page.evaluate("""() => {
+        const b = document.getElementById('pond').getBoundingClientRect(), [x, y] = at()[5];
+        return hit({clientX: b.left + x * b.width / 400, clientY: b.top + y * b.height / 400}, 10);
+    }""") == 5
+    # A second click mid-turn carries on from the same place.
+    for a, b in zip(half, page.evaluate("() => { spin(0); return at(); }")):
+        assert a == pytest.approx(b, abs=0.5)
+    end = page.evaluate("() => { document.getAnimations().forEach(a => a.finish()); return at(); }")
+    assert end[0] == pytest.approx([350, 350, 0], abs=0.1)
+    page.emulate_media(reduced_motion="reduce")
+    page.click("#rot")
+    assert page.evaluate("document.getElementById('pond').getAnimations().length") == 0
+
+
 def test_only_new_polliwogs_animate(page):
     """Finding a word animates the polliwogs it creates; the rest stay still, as they do on rotate and reload."""
     page.evaluate("""() => {
         window.shown = () => [...document.querySelectorAll('#frogs > g')].map(g => +g.dataset.i).sort();
         window.moving = () => document.getAnimations().filter(a => a.effect.target.matches('.frog'))
-            .map(a => +a.effect.target.parentNode.dataset.i).sort();
+            .map(a => +a.effect.target.closest('[data-i]').dataset.i).sort();
     }""")
     batches = 0
     for w in page.evaluate("[...G.sol.keys()]")[:-1]:
