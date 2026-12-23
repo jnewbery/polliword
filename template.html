@@ -29,11 +29,14 @@ svg#pond{overflow:visible;display:block;width:100%;touch-action:none;user-select
 .trace{stroke:var(--hot);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;fill:none;pointer-events:none}
 .pad{fill:var(--pad)}.cell text{fill:var(--padtext);font-weight:700;font-size:27px;text-anchor:middle;dominant-baseline:central}
 .cell.on .pad{fill:var(--hot)}.cell.on text{fill:var(--water)}
-.frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1)}
+.frog{transform-origin:0 25px}
+.frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1),jig 1s ease-in-out .4s}
 /* --d delays each frog so the dance ripples across the pond; --s makes neighbours lean opposite ways. */
-.done .frog{animation:dance 1.4s ease-in-out var(--d) infinite;transform-origin:0 25px}
+.done .frog{animation:dance 1.4s ease-in-out var(--d) infinite}
 .done .frog.new{animation:pop .4s cubic-bezier(.3,1.6,.6,1),dance 1.4s ease-in-out calc(.4s + var(--d)) infinite}
 @keyframes pop{from{transform:scale(.2)}}
+@keyframes jig{0%,100%{transform:none}14%,50%,86%{transform:scale(1.12,.86)}
+  32%{transform:translateY(-12px) rotate(calc(var(--s)*-14deg)) scale(.94,1.1)}68%{transform:translateY(-12px) rotate(calc(var(--s)*14deg)) scale(.94,1.1)}}
 @keyframes dance{0%,50%,100%{transform:none}8%,42%,58%,92%{transform:scale(1.12,.86)}
   25%{transform:translateY(-16px) rotate(calc(var(--s)*-14deg)) scale(.94,1.1)}75%{transform:translateY(-16px) rotate(calc(var(--s)*14deg)) scale(.94,1.1)}}
 .shake{animation:sh .25s}@keyframes sh{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
@@ -135,16 +138,18 @@ function save(){store.set('p:'+id,S)}
 function load(newId){id=newId;G=generate(id);
   S=store.get('p:'+id,null)||{found:[],bonus:[],time:0,starAt:0,revealed:false};
   S.found=S.found.filter(w=>G.sol.has(w));if(S.revealed)S.missed??=missing();maxLen=Math.max(...[...G.sol.keys()].map(w=>w.length));
-  path=[];tap=dragging=false;rot=0;frogs={};popped=new Set();
+  path=[];tap=dragging=false;rot=0;frogs={};reveals=0;popped=new Set();
   const all=S.found;S.found=[];recalc();for(const w of all){S.found.push(w);recalc()}
   if(location.hash.slice(1)!==id)try{history.replaceState(null,'','#'+id)}catch{} // not allowed in embedded previews
   note(S.revealed||over()?'':'Find '+G.sol.size+' words');
   $('frogs').innerHTML='';draw();for(const f of document.querySelectorAll('.frog'))f.classList.remove('new')}
-let popped=new Set();
+let popped=new Set(),reveals=0;
 function recalc(){aliveC=new Set();aliveE=new Set();
   for(const[w,ps]of G.sol)if(!S.found.includes(w))for(const p of ps)p.forEach((i,k)=>{aliveC.add(i);if(k)aliveE.add(ek(p[k-1],i))});
   // Letters retired by the same word share a frog colour, so solve order shapes the popping game.
-  for(let i=0;i<N*N;i++)if(!aliveC.has(i)&&frogs[i]===undefined)frogs[i]=S.found.length%4}
+  // Each reveal takes the next colour, so consecutive reveals always differ.
+  const fresh=[...Array(N*N).keys()].filter(i=>!aliveC.has(i)&&frogs[i]===undefined);
+  if(fresh.length){for(const i of fresh)frogs[i]=reveals%FC.length;reveals++}}
 
 // ---------- drawing ----------
 const xy=i=>{let r=i/N|0,c=i%N;for(let k=0;k<rot;k++)[r,c]=[c,N-1-r];return[50+100*c,50+100*r]};

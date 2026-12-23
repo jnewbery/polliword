@@ -174,13 +174,15 @@ def test_only_new_polliwogs_animate(page):
     }""")
     batches = 0
     for w in page.evaluate("[...G.sol.keys()]")[:-1]:
-        before, after, moving = page.evaluate("""w => {
+        before, after, moving, names = page.evaluate("""w => {
             document.getAnimations().forEach(a => a.finish());
             const before = shown();
             path = pathFor(w);
             submit();
-            return [before, shown(), moving()];
+            const names = document.getAnimations().filter(a => a.effect.target.matches('.frog')).map(a => a.animationName);
+            return [before, shown(), moving(), [...new Set(names)].sort()];
         }""", w)
+        assert names == (["jig", "pop"] if moving else []), w
         assert set(moving) == set(after) - set(before), w
         batches += bool(before and moving)
     assert batches > 1
@@ -190,6 +192,28 @@ def test_only_new_polliwogs_animate(page):
         return moving();
     }""") == []
     assert page.evaluate("() => { load(id); return [shown().length > 0, moving()]; }") == [True, []]
+
+
+def test_consecutive_reveals_differ_in_colour(page):
+    """Polliwogs from one word share a colour, which is never that of the reveal before. Reloading keeps them."""
+    for seed in range(1, 13):
+        reveals, kept = page.evaluate("""id => {
+            load(id);
+            const reveals = [];
+            for (const w of [...G.sol.keys()]) {
+                const before = {...frogs};
+                path = pathFor(w);
+                submit();
+                const fresh = Object.keys(frogs).filter(i => !(i in before)).map(i => frogs[i]);
+                if (fresh.length) reveals.push([...new Set(fresh)]);
+            }
+            const was = JSON.stringify(frogs);
+            load(id);
+            return [reveals, JSON.stringify(frogs) === was];
+        }""", f"r{seed}")
+        assert len(reveals) > 1 and kept, seed
+        assert all(len(c) == 1 for c in reveals), (seed, reveals)
+        assert all(a != b for a, b in zip(reveals, reveals[1:])), (seed, reveals)
 
 
 def test_polliwogs_dance_when_finished(page):
